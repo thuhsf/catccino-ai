@@ -61,9 +61,9 @@ def pergunta_e_sobre_catccino(texto):
 async def chat(pergunta: Pergunta):
     try:
         # Pega a hora atual do computador
-        # hora_atual = datetime.now().hour
+        hora_atual = datetime.now().hour
 
-        hora_atual = 10 # testar de manhã
+        # hora_atual = 10 # testar de manhã
         # hora_atual = 16 # testar de tarde
         # hora_atual = 18 # testar de noite
 
