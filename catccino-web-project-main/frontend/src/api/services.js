@@ -1,4 +1,7 @@
+import axios from "axios";
 import { apiClient } from "./client.js";
+
+const AI_URL = import.meta.env.VITE_AI_API_URL || "http://127.0.0.1:8000";
 
 export const menuApi = {
   listCategories: () => apiClient.get("/menu/categories").then((r) => r.data.categories ?? []),
@@ -62,8 +65,8 @@ export const notificationApi = {
 };
 
 export const aiApi = {
-  // Envia a mensagem para a nossa API em Python (FastAPI)
-  chat: (mensagem, qtdGatos) => 
-    apiClient.post("http://127.0.0.1:8000/chat", { mensagem, qtdGatos: qtdGatos })
-      .then((r) => r.data.resposta),
+  chat: (mensagem, qtdGatos, gatos = []) =>
+    axios
+      .post(`${AI_URL}/chat`, { mensagem, qtd_gatos: qtdGatos, gatos }, { timeout: 45000 })
+      .then((r) => r.data), // devolve o objeto inteiro (resposta + loja_fechada)
 };

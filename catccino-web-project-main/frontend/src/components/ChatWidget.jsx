@@ -20,8 +20,8 @@ export function ChatWidget() {
   const [historico, setHistorico] = useState([MENSAGEM_INICIAL]);
   const [carregando, setCarregando] = useState(false);
   const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
-  const [lojaFechada, setLojaFechada] = useState(false); // <-- Estado dentro do componente
-  
+  const [lojaFechada, setLojaFechada] = useState(false);
+
   const navigate = useNavigate();
 
   const enviarMensagem = async (texto) => {
@@ -31,30 +31,35 @@ export function ChatWidget() {
     setHistorico((prev) => [...prev, novaMensagem]);
     setMensagem("");
     setCarregando(true);
-    setMostrarSugestoes(false); 
+    setMostrarSugestoes(false);
 
     try {
-      const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Tempo esgotado")), 45000)
-      );
+      const lista = JSON.parse(localStorage.getItem("catccino_gatos") || "null") || GATOS;
+      const solicitados = JSON.parse(localStorage.getItem("catccino_adocoes_solicitadas") || "[]");
+      const disponiveis = lista.filter((g) => !solicitados.includes(g.id)); // confira com a lógica do Adocao.jsx
+      const gatosIA = disponiveis.map(({ nome, idade, sexo, cor, desc }) => ({ nome, idade, sexo, cor, desc }));
 
-      const respostaIA = await Promise.race([aiApi.chat(texto, GATOS.length), timeout]);
-      
-      // Verifica se a resposta é a mensagem de loja fechada
-      const textoResposta = String(respostaIA).toLowerCase();
-      if (textoResposta.includes("horário de funcionamento já encerrou") || textoResposta.includes("loja está fechada")) {
-        setLojaFechada(true);
-      } else {
-        setLojaFechada(false);
-      }
+      const data = await aiApi.chat(texto, disponiveis.length, gatosIA);
 
-      setHistorico((prev) => [...prev, { role: "assistant", content: respostaIA || "Desculpe, não consegui gerar uma resposta." }]);
+      const respostaIA = data?.resposta;
+      setLojaFechada(Boolean(data?.loja_fechada));
+
+      setHistorico((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: respostaIA || "Desculpe, não consegui gerar uma resposta."
+        }
+      ]);
     } catch (error) {
       console.error(error);
-      setHistorico((prev) => [...prev, { 
-        role: "assistant", 
-        content: "Ops, não consegui me conectar ao meu cérebro de IA agora. O servidor Python (uvicorn) está rodando?" 
-      }]);
+      setHistorico((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "Ops, não consegui me conectar ao meu cérebro de IA agora. O servidor Python (uvicorn) está rodando?"
+        }
+      ]);
     } finally {
       setCarregando(false);
     }
@@ -67,19 +72,19 @@ export function ChatWidget() {
 
   return (
     <div style={{ position: "fixed", bottom: "20px", right: "10%", zIndex: 1000 }}>
-      
+
       {/* BOTÃO FLUTUANTE */}
       {!isOpen && (
-        <button 
+        <button
           onClick={() => setIsOpen(true)}
           style={{ background: "none", border: "none", cursor: "pointer", padding: 0, transition: "transform 0.2s" }}
           onMouseEnter={(e) => e.currentTarget.style.transform = "scale(1.1)"}
           onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}
         >
-          <img 
-            src="/chat-icon.png" 
-            alt="Abrir Chat" 
-            style={{ width: "100px", height: "100px", objectFit: "contain", filter: "drop-shadow(0px 4px 6px rgba(0,0,0,0.2))" }} 
+          <img
+            src="/chat-icon.png"
+            alt="Abrir Chat"
+            style={{ width: "100px", height: "100px", objectFit: "contain", filter: "drop-shadow(0px 4px 6px rgba(0,0,0,0.2))" }}
           />
         </button>
       )}
@@ -87,7 +92,7 @@ export function ChatWidget() {
       {/* JANELA DO CHAT */}
       {isOpen && (
         <div className="flex flex-col w-[380px] h-[550px] bg-white rounded-2xl shadow-2xl border border-line overflow-hidden">
-          
+
           {/* Cabeçalho */}
           <div className="bg-coffee p-4 flex justify-between items-center shadow-md">
             <h3 className="font-bold text-lg" style={{ color: "#e6ccb2" }}>
@@ -103,38 +108,38 @@ export function ChatWidget() {
             {historico.map((msg, index) => {
               const perguntaUsuario = (historico[index - 1]?.content || "").toLowerCase();
               const textoResposta = (msg.content || "").toLowerCase();
-              
-              const perguntaSobreMenu = perguntaUsuario.includes("cardápio") || 
-                                        perguntaUsuario.includes("menu") || 
-                                        perguntaUsuario.includes("café") || 
-                                        perguntaUsuario.includes("bebida") || 
-                                        perguntaUsuario.includes("comida") || 
+
+              const perguntaSobreMenu = perguntaUsuario.includes("cardápio") ||
+                                        perguntaUsuario.includes("menu") ||
+                                        perguntaUsuario.includes("café") ||
+                                        perguntaUsuario.includes("bebida") ||
+                                        perguntaUsuario.includes("comida") ||
                                         perguntaUsuario.includes("preço") ||
                                         perguntaUsuario.includes("custa") ||
                                         perguntaUsuario.includes("lactose") ||
                                         (msg.role === "assistant" && textoResposta.includes("conferida"));
 
-              const perguntaSobreGatos = perguntaUsuario.includes("adoção") || 
+              const perguntaSobreGatos = perguntaUsuario.includes("adoção") ||
                                          perguntaUsuario.includes("adotar") ||
                                          perguntaUsuario.includes("ong") ||
                                          (perguntaUsuario.includes("gato") && perguntaUsuario.includes("catccino")) ||
                                          (perguntaUsuario.includes("gatinho") && perguntaUsuario.includes("catccino"));
 
               return (
-                <div 
-                  key={index} 
+                <div
+                  key={index}
                   className={`max-w-[85%] p-3 text-sm shadow-sm ${
-                    msg.role === "user" 
-                      ? "self-end bg-coffee text-white rounded-2xl rounded-tr-sm" 
+                    msg.role === "user"
+                      ? "self-end bg-coffee text-white rounded-2xl rounded-tr-sm"
                       : "self-start bg-white text-ink border border-line rounded-2xl rounded-tl-sm"
                   }`}
                 >
                   {msg.content || "..."}
-                  
+
                   {/* BOTÃO "VER GATINHOS" */}
-                  {msg.role === "assistant" && 
-                   index > 0 && 
-                   !lojaFechada && // <-- Esconde se a loja estiver fechada
+                  {msg.role === "assistant" &&
+                   index > 0 &&
+                   !lojaFechada &&
                    perguntaSobreGatos && (
                     <button
                       onClick={() => {
@@ -148,9 +153,9 @@ export function ChatWidget() {
                   )}
 
                   {/* BOTÃO "CONHECER O MENU" */}
-                  {msg.role === "assistant" && 
-                   index > 0 && 
-                   !lojaFechada && // <-- Esconde se a loja estiver fechada
+                  {msg.role === "assistant" &&
+                   index > 0 &&
+                   !lojaFechada &&
                    perguntaSobreMenu && (
                     <button
                       onClick={() => {
@@ -165,7 +170,7 @@ export function ChatWidget() {
                 </div>
               );
             })}
-            
+
             {carregando && (
               <div className="self-start bg-white border border-line text-ink-soft p-3 rounded-2xl rounded-tl-sm text-xs italic">
                 A assistente está digitando...
@@ -216,9 +221,9 @@ export function ChatWidget() {
               placeholder="Digite sua pergunta..."
               className="flex-1 bg-cream/50 border border-line rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-coffee"
             />
-            <button 
-              type="submit" 
-              disabled={carregando} 
+            <button
+              type="submit"
+              disabled={carregando}
               className="bg-coffee text-white p-2.5 rounded-full hover:bg-coffee-dark transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center w-10 h-10"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
