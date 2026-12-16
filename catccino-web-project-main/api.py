@@ -12,8 +12,11 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from pydantic import BaseModel
 
-# Inicializa a API
+from database import init_db
+
+# Inicializa a API e garante o banco SQLite
 app = FastAPI(title="Catccino AI API")
+init_db()
 
 # Permite que o React acesse essa API
 app.add_middleware(
