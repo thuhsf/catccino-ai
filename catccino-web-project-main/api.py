@@ -42,7 +42,7 @@ vectorstore = Chroma(
 
 retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
-llm = ChatOllama(model="llama3.2:1b", temperature=0.1)
+llm = ChatOllama(model="llama3.2:3b", temperature=0.1)
 
 
 # 2. Define os formatos de dados que o React vai enviar

@@ -25,7 +25,7 @@ retriever = vectorstore.as_retriever(search_kwargs={"k": 2})
 
 # 3. Configurar a Inteligência Artificial (LLM)
 print("Configurando o LLM...")
-llm = ChatOllama(model="llama3.2:1b", temperature=0.3)
+llm = ChatOllama(model="llama3.2:3b", temperature=0.3)
 
 # 4. Engenharia de Prompt
 system_prompt = (
