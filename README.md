@@ -2,7 +2,7 @@
 
 Expansão do projeto **Catccino** (cafeteria temática de gatos) integrando um **Assistente Virtual Inteligente** para atendimento e auxílio ao processo de adoção responsável.
 
-> **Projeto desenvolvido para a 1ª Unidade da disciplina de Tópicos Especiais em Inteligência Artificial (TEIA).**
+> **Projeto desenvolvido para a 1ª e 2º Unidade da disciplina de Tópicos Especiais em Inteligência Artificial (TEIA).**
 
 ---
 
