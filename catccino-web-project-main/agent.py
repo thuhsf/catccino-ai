@@ -1,0 +1,146 @@
+import os
+from typing import Any
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_ollama import ChatOllama
+
+from tools import FERRAMENTAS_CATCCINO
+
+MAX_ITERATIONS = int(os.getenv("AGENT_MAX_ITERATIONS", "5"))
+
+# Mapa nome -> objeto tool para execução segura (sem eval)
+TOOLS_MAP = {t.name: t for t in FERRAMENTAS_CATCCINO}
+
+# Ferramentas que alteram dados e exigem confirmação humana (R4)
+FERRAMENTAS_COM_CONFIRMACAO = {"registrar_pre_adocao"}
+
+SYSTEM_PROMPT = """Você é a assistente virtual oficial do Catccino, uma cafeteria temática de gatos e ponto de adoção responsável.
+Responda sempre em português do Brasil, de forma educada, objetiva e sem usar emojis.
+
+Você possui ferramentas para consultar dados reais e agir no sistema:
+- consultar_base_catccino: use para dúvidas sobre cardápio, bebidas, comidas, preços, horários, formas de pagamento, endereço ou regras gerais de adoção.
+- listar_gatos_disponiveis: use sempre que o usuário perguntar sobre gatos disponíveis, perfil de um gato específico ou ONGs parceiras.
+- consultar_status_pre_adocao: use quando o usuário quiser saber o andamento de uma solicitação de pré-adoção já feita.
+- registrar_pre_adocao: use apenas quando o usuário pedir para adotar um gato e já tiver informado todos os dados obrigatórios (nome do gato, nome completo, telefone/WhatsApp e tipo de moradia). Se faltar algum dado, peça educadamente antes de chamar a ferramenta.
+
+Nunca invente informações, preços, gatos ou protocolos. Baseie-se sempre no retorno das ferramentas."""
+
+llm = ChatOllama(
+    model=os.getenv("LLM_MODEL", "llama3.2:3b"),
+    temperature=0.1,
+)
+llm_with_tools = llm.bind_tools(FERRAMENTAS_CATCCINO)
+
+
+def executar_agente(
+    mensagem: str,
+    historico: list[Any] | None = None,
+    max_iterations: int = MAX_ITERATIONS,
+) -> dict[str, Any]:
+    """
+    Executa o laço de decisão do agente com limite de iterações (R1 e R4).
+    Retorna a resposta final, os passos executados e, se aplicável,
+    uma ação pendente que exige confirmação humana antes de ser gravada no banco.
+    """
+    mensagens: list[Any] = [SystemMessage(content=SYSTEM_PROMPT)]
+    if historico:
+        mensagens.extend(historico)
+    mensagens.append(HumanMessage(content=mensagem))
+
+    passos: list[dict[str, Any]] = []
+
+    for iteracao in range(1, max_iterations + 1):
+        resposta_llm: AIMessage = llm_with_tools.invoke(mensagens)
+        mensagens.append(resposta_llm)
+
+        # Se o modelo não pediu nenhuma ferramenta, ele chegou à resposta final
+        if not resposta_llm.tool_calls:
+            return {
+                "resposta": (resposta_llm.content or "").strip(),
+                "passos": passos,
+                "iteracoes": iteracao,
+                "acao_pendente": None,
+            }
+
+        for tool_call in resposta_llm.tool_calls:
+            nome_tool = tool_call["name"]
+            args_tool = tool_call.get("args", {})
+            tool_call_id = tool_call.get("id", f"call_{iteracao}_{nome_tool}")
+
+            # Validação de segurança: apenas ferramentas explicitamente registradas
+            if nome_tool not in TOOLS_MAP:
+                erro_msg = f"Ferramenta '{nome_tool}' não permitida ou inexistente."
+                passos.append({
+                    "iteracao": iteracao,
+                    "ferramenta": nome_tool,
+                    "argumentos": args_tool,
+                    "resultado": erro_msg,
+                })
+                mensagens.append(ToolMessage(content=erro_msg, tool_call_id=tool_call_id))
+                continue
+
+            # R4: Confirmação humana antes de qualquer ação com efeito no banco
+            if nome_tool in FERRAMENTAS_COM_CONFIRMACAO:
+                passos.append({
+                    "iteracao": iteracao,
+                    "ferramenta": nome_tool,
+                    "argumentos": args_tool,
+                    "resultado": "AGUARDANDO_CONFIRMACAO_HUMANA",
+                })
+                resumo = (
+                    f"Antes de concluir o registro no sistema, confirme se os dados da pré-adoção estão corretos:\n"
+                    f"- Gato: {args_tool.get('gato_nome', '')}\n"
+                    f"- Nome: {args_tool.get('interessado_nome', '')}\n"
+                    f"- Telefone: {args_tool.get('interessado_telefone', '')}\n"
+                    f"- Moradia: {args_tool.get('tipo_moradia', '')}"
+                )
+                if args_tool.get("observacoes"):
+                    resumo += f"\n- Observações: {args_tool.get('observacoes')}"
+                return {
+                    "resposta": resumo,
+                    "passos": passos,
+                    "iteracoes": iteracao,
+                    "acao_pendente": {
+                        "ferramenta": nome_tool,
+                        "argumentos": args_tool,
+                    },
+                }
+
+            # Execução segura da ferramenta de consulta (Pydantic valida os argumentos)
+            try:
+                resultado = TOOLS_MAP[nome_tool].invoke(args_tool)
+            except Exception as e:
+                resultado = f"Erro ao executar {nome_tool}: {e}"
+
+            passos.append({
+                "iteracao": iteracao,
+                "ferramenta": nome_tool,
+                "argumentos": args_tool,
+                "resultado": str(resultado),
+            })
+            mensagens.append(ToolMessage(content=str(resultado), tool_call_id=tool_call_id))
+
+    # Se atingiu o limite máximo de iterações (R4)
+    return {
+        "resposta": "Não consegui concluir sua solicitação dentro do limite de passos permitido. Pode reformular sua pergunta com mais detalhes?",
+        "passos": passos,
+        "iteracoes": max_iterations,
+        "acao_pendente": None,
+    }
+
+
+def executar_acao_confirmada(ferramenta: str, argumentos: dict[str, Any]) -> str:
+    """Executa uma ferramenta de escrita após a confirmação explícita do usuário."""
+    if ferramenta not in FERRAMENTAS_COM_CONFIRMACAO or ferramenta not in TOOLS_MAP:
+        raise ValueError(f"Ação inválida para confirmação: {ferramenta}")
+    return str(TOOLS_MAP[ferramenta].invoke(argumentos))
+
+
+if __name__ == "__main__":
+    print("Testando o agente Catccino (Passo 3)...\n")
+    teste = executar_agente("Quais gatos estão disponíveis para adoção e qual o horário de funcionamento?")
+    print(f"Resposta ({teste['iteracoes']} iteração(ões)):")
+    print(teste["resposta"])
+    print("\nPassos executados:")
+    for p in teste["passos"]:
+        print(f"  [{p['iteracao']}] {p['ferramenta']}({p['argumentos']})")
