@@ -2,7 +2,7 @@
 
 Projeto da **2ª Unidade** da disciplina de Tópicos Especiais em Inteligência Artificial (TEIA).
 
-- **Autoria:** [seu nome / dupla]
+- **Autoria:** Thuanny Helen de Souza França
 - **Vídeo de demonstração:** [LINK DO VÍDEO]
 
 ---
