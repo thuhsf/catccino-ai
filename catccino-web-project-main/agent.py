@@ -1,4 +1,5 @@
 import os
+import uuid
 from typing import Any
 
 from dotenv import load_dotenv
@@ -7,6 +8,7 @@ load_dotenv()
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_ollama import ChatOllama
+from pydantic import ValidationError
 
 from tools import FERRAMENTAS_CATCCINO
 
@@ -17,6 +19,10 @@ TOOLS_MAP = {t.name: t for t in FERRAMENTAS_CATCCINO}
 
 # Ferramentas que alteram dados e exigem confirmação humana (R4)
 FERRAMENTAS_COM_CONFIRMACAO = {"registrar_pre_adocao"}
+
+# Armazenamento em memória das ações pendentes no servidor (R4)
+# Formato: { action_id: {"ferramenta": str, "argumentos": dict} }
+ACOES_PENDENTES: dict[str, dict[str, Any]] = {}
 
 SYSTEM_PROMPT = """Você é a assistente virtual oficial do Catccino, uma cafeteria temática de gatos e ponto de adoção responsável.
 Responda sempre em português do Brasil, de forma educada, objetiva e sem usar emojis.
@@ -44,7 +50,7 @@ def executar_agente(
     """
     Executa o laço de decisão do agente com limite de iterações (R1 e R4).
     Retorna a resposta final, os passos executados e, se aplicável,
-    uma ação pendente que exige confirmação humana antes de ser gravada no banco.
+    uma ação pendente (com action_id salvo no servidor) que exige confirmação humana.
     """
     mensagens: list[Any] = [SystemMessage(content=SYSTEM_PROMPT)]
     if historico:
@@ -83,30 +89,54 @@ def executar_agente(
                 mensagens.append(ToolMessage(content=erro_msg, tool_call_id=tool_call_id))
                 continue
 
-            # R4: Confirmação humana antes de qualquer ação com efeito no banco
+            # R4: Validação Pydantic + Confirmação humana antes de qualquer escrita no banco
             if nome_tool in FERRAMENTAS_COM_CONFIRMACAO:
+                schema = TOOLS_MAP[nome_tool].args_schema
+                try:
+                    if schema is not None:
+                        args_validados = schema(**args_tool).model_dump()
+                    else:
+                        args_validados = args_tool
+                except ValidationError as e:
+                    erro_validacao = f"Dados inválidos ou incompletos para {nome_tool}: {e.errors()}"
+                    passos.append({
+                        "iteracao": iteracao,
+                        "ferramenta": nome_tool,
+                        "argumentos": args_tool,
+                        "resultado": erro_validacao,
+                    })
+                    mensagens.append(ToolMessage(content=erro_validacao, tool_call_id=tool_call_id))
+                    continue
+
+                action_id = str(uuid.uuid4())
+                ACOES_PENDENTES[action_id] = {
+                    "ferramenta": nome_tool,
+                    "argumentos": args_validados,
+                }
+
                 passos.append({
                     "iteracao": iteracao,
                     "ferramenta": nome_tool,
-                    "argumentos": args_tool,
-                    "resultado": "AGUARDANDO_CONFIRMACAO_HUMANA",
+                    "argumentos": args_validados,
+                    "resultado": f"AGUARDANDO_CONFIRMACAO_HUMANA (action_id={action_id})",
                 })
                 resumo = (
                     f"Antes de concluir o registro no sistema, confirme se os dados da pré-adoção estão corretos:\n"
-                    f"- Gato: {args_tool.get('gato_nome', '')}\n"
-                    f"- Nome: {args_tool.get('interessado_nome', '')}\n"
-                    f"- Telefone: {args_tool.get('interessado_telefone', '')}\n"
-                    f"- Moradia: {args_tool.get('tipo_moradia', '')}"
+                    f"- Gato: {args_validados.get('gato_nome', '')}\n"
+                    f"- Nome: {args_validados.get('interessado_nome', '')}\n"
+                    f"- Telefone: {args_validados.get('interessado_telefone', '')}\n"
+                    f"- Moradia: {args_validados.get('tipo_moradia', '')}"
                 )
-                if args_tool.get("observacoes"):
-                    resumo += f"\n- Observações: {args_tool.get('observacoes')}"
+                if args_validados.get("observacoes"):
+                    resumo += f"\n- Observações: {args_validados.get('observacoes')}"
                 return {
                     "resposta": resumo,
                     "passos": passos,
                     "iteracoes": iteracao,
                     "acao_pendente": {
+                        "action_id": action_id,
                         "ferramenta": nome_tool,
-                        "argumentos": args_tool,
+                        "argumentos": args_validados,
                     },
                 }
 
@@ -133,6 +163,11 @@ def executar_agente(
     }
 
 
+def consumir_acao_pendente(action_id: str) -> dict[str, Any] | None:
+    """Busca e remove uma ação pendente do servidor (garante uso único)."""
+    return ACOES_PENDENTES.pop(action_id, None)
+
+
 def executar_acao_confirmada(ferramenta: str, argumentos: dict[str, Any]) -> str:
     """Executa uma ferramenta de escrita após a confirmação explícita do usuário."""
     if ferramenta not in FERRAMENTAS_COM_CONFIRMACAO or ferramenta not in TOOLS_MAP:
@@ -141,7 +176,7 @@ def executar_acao_confirmada(ferramenta: str, argumentos: dict[str, Any]) -> str
 
 
 if __name__ == "__main__":
-    print("Testando o agente Catccino (Passo 3)...\n")
+    print("Testando o agente Catccino...\n")
     teste = executar_agente("Quais gatos estão disponíveis para adoção e qual o horário de funcionamento?")
     print(f"Resposta ({teste['iteracoes']} iteração(ões)):")
     print(teste["resposta"])

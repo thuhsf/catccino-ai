@@ -107,7 +107,7 @@ export function ChatWidget() {
     }
   };
 
-  // R4: Confirmação humana (Human-in-the-Loop)
+  // R4: Confirmação humana (Human-in-the-Loop) usando apenas o action_id salvo no servidor
   const responderConfirmacao = async (indexMsg, acao, confirmado) => {
     setCarregando(true);
 
@@ -124,8 +124,7 @@ export function ChatWidget() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           session_id: sessionIdRef.current,
-          ferramenta: acao.ferramenta,
-          argumentos: acao.argumentos,
+          action_id: acao.action_id,
           confirmado,
         }),
       });
@@ -135,7 +134,10 @@ export function ChatWidget() {
         ...prev,
         {
           role: "assistant",
-          content: data?.resposta || "Ação processada.",
+          content:
+            data?.resposta ||
+            data?.detail ||
+            "Ação processada.",
           passos: [],
           iteracoes: 1,
           acao_pendente: null,
@@ -289,11 +291,19 @@ export function ChatWidget() {
                         {passosAbertos[index] && (
                           <div className="mt-1.5 flex flex-col gap-1.5 bg-cream/40 p-2 rounded text-[10px] text-ink-soft font-mono overflow-x-auto">
                             {msg.passos.map((p, idxP) => (
-                              <div key={idxP} className="border-b border-line/40 pb-1 last:border-0">
+                              <div
+                                key={idxP}
+                                className="border-b border-line/40 pb-1 last:border-0"
+                              >
                                 <div className="font-bold text-coffee">
                                   [{p.iteracao}] {p.ferramenta}
                                 </div>
                                 <div>args: {JSON.stringify(p.argumentos)}</div>
+                                {p.resultado && (
+                                  <div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap bg-white/70 p-1 rounded border border-line/40 text-ink">
+                                    resultado: {p.resultado}
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>

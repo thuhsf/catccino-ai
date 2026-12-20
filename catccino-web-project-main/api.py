@@ -1,7 +1,6 @@
 import os
 import re
 from datetime import datetime
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -12,7 +11,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from agent import executar_acao_confirmada, executar_agente
+from agent import consumir_acao_pendente, executar_acao_confirmada, executar_agente
 from database import get_connection, init_db
 from logger import registrar_trajetoria
 from memory import limpar_sessao, obter_historico, registrar_turno
@@ -61,8 +60,7 @@ class Pergunta(BaseModel):
 
 class ConfirmacaoAcao(BaseModel):
     session_id: str = "default"
-    ferramenta: str
-    argumentos: dict[str, Any]
+    action_id: str
     confirmado: bool
 
 
@@ -154,7 +152,14 @@ def chat(p: Pergunta):
 
 @app.post("/confirmar-acao")
 def confirmar_acao(payload: ConfirmacaoAcao):
-    """R4: Human-in-the-loop — executa ou cancela uma ação de escrita após decisão humana."""
+    """R4: Human-in-the-loop — busca a ação salva no servidor pelo action_id e executa ou cancela."""
+    acao = consumir_acao_pendente(payload.action_id)
+    if not acao:
+        raise HTTPException(
+            status_code=404,
+            detail="Ação pendente não encontrada, já utilizada ou expirada.",
+        )
+
     if not payload.confirmado:
         msg = "Entendi! A solicitação de pré-adoção foi cancelada e nenhum dado foi salvo no sistema."
         registrar_turno(payload.session_id, "[Cancelou ação pendente]", msg)
@@ -166,9 +171,10 @@ def confirmar_acao(payload: ConfirmacaoAcao):
         return {"resposta": msg, "status": "cancelado"}
 
     try:
-        resultado_execucao = executar_acao_confirmada(
-            payload.ferramenta, payload.argumentos
-        )
+        ferramenta = acao["ferramenta"]
+        argumentos = acao["argumentos"]
+        resultado_execucao = executar_acao_confirmada(ferramenta, argumentos)
+
         registrar_turno(
             payload.session_id,
             "[Confirmou pré-adoção]",
@@ -182,8 +188,8 @@ def confirmar_acao(payload: ConfirmacaoAcao):
                 "passos": [
                     {
                         "iteracao": 1,
-                        "ferramenta": payload.ferramenta,
-                        "argumentos": payload.argumentos,
+                        "ferramenta": ferramenta,
+                        "argumentos": argumentos,
                         "resultado": resultado_execucao,
                     }
                 ],

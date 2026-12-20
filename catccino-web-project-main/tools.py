@@ -4,7 +4,7 @@ from typing import Optional
 from langchain_chroma import Chroma
 from langchain_core.tools import tool
 from langchain_ollama import OllamaEmbeddings
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from database import get_connection, init_db
 
@@ -66,6 +66,14 @@ class RegistrarPreAdocaoInput(BaseModel):
         default="",
         description="Informações extras, como se já possui outros animais ou experiência com gatos.",
     )
+    @field_validator("gato_nome", "interessado_nome", "interessado_telefone", "tipo_moradia")
+    @classmethod
+    def bloquear_placeholders(cls, v: str) -> str:
+        texto = v.strip().lower()
+        termos_invalidos = ("inserir", "informar", "preencher", "seu nome", "nome completo", "exemplo", "xpto", "...")
+        if any(t in texto for t in termos_invalidos) or ("(" in texto and ")" in texto and "81" not in texto) or ("[" in texto and "]" in texto):
+            raise ValueError("Dados ainda não foram informados pelo usuário. Peça os dados reais antes de chamar a ferramenta.")
+        return v.strip()
 
 
 class ConsultarPreAdocaoInput(BaseModel):
