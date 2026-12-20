@@ -75,8 +75,8 @@ A pergunta que orienta a 2ª Unidade é: *o que a aplicação faz, como agente, 
 2. A API recupera o histórico recente da sessão (`memory.py`) e chama o agente.
 3. O agente envia ao LLM o *system prompt*, o histórico e a mensagem, junto com os esquemas das 4 ferramentas.
 4. Se o LLM pedir uma ferramenta, o agente a executa, devolve o resultado ao LLM e repete (até 5 vezes). Se não pedir nenhuma, o texto gerado é a resposta final.
-5. Se a ferramenta pedida for `registrar_pre_adocao`, o laço **para**: nada é gravado e a API devolve uma `acao_pendente` com os dados para o usuário revisar.
-6. O front mostra os botões **Confirmar** / **Cancelar**. Só ao confirmar o front chama `POST /confirmar-acao`, que executa a gravação.
+5. Se a ferramenta pedida for `registrar_pre_adocao`, o laço **para**: nada é gravado. Os argumentos são validados (Pydantic), a ação é **guardada no servidor** com um `action_id` único e a API devolve uma `acao_pendente` para o usuário revisar.
+6. O front mostra os botões **Confirmar** / **Cancelar**. Só ao confirmar ele chama `POST /confirmar-acao` enviando **apenas o `action_id`**, e o servidor executa a ação guardada (uma única vez). Ao cancelar, a ação é descartada e nada é gravado.
 7. A trajetória completa é gravada em `logs/trajetorias.jsonl` e o turno entra na memória da sessão.
 
 ## 4. Ferramentas
@@ -86,7 +86,7 @@ A pergunta que orienta a 2ª Unidade é: *o que a aplicação faz, como agente, 
 | `consultar_base_catccino` | consulta | **RAG agêntico**: busca os 4 trechos mais próximos na base de conhecimento (cardápio, preços, pagamentos, horários, endereço e regras de adoção) no ChromaDB. O agente decide quando usá-la. | `consulta` (texto, mín. 2 caracteres) |
 | `listar_gatos_disponiveis` | consulta | Lê do SQLite os gatos disponíveis (sexo, cor, idade, temperamento, saúde, ONG parceira, status), ou o perfil de um gato específico. | `nome_gato` (opcional) |
 | `consultar_status_pre_adocao` | consulta | Busca no SQLite as pré-adoções pelo nome do interessado e informa protocolo, gato e status. | `interessado_nome` (texto, mín. 2 caracteres) |
-| `registrar_pre_adocao` | **ação** | Grava uma linha em `pre_adocoes` (status `pendente`) e muda o status do gato para `em_analise`. Recusa gatos inexistentes ou indisponíveis. | `gato_nome`, `interessado_nome`, `interessado_telefone` (mín. 8 caracteres), `tipo_moradia`, `observacoes` (opcional) |
+| `registrar_pre_adocao` | **ação** | Grava uma linha em `pre_adocoes` (status `pendente`) e muda o status do gato para `em_analise`. Recusa gatos inexistentes ou indisponíveis. | `gato_nome`, `interessado_nome`, `interessado_telefone` (mín. 8 caracteres), `tipo_moradia`, `observacoes` (opcional). Textos que parecem modelo ("inserir", "seu nome", "[...]" etc.) são rejeitados. |
 
 O agente só chama `registrar_pre_adocao` quando já tem todos os dados obrigatórios. Se faltar algum, o *system prompt* o instrui a pedir ao usuário.
 
@@ -100,15 +100,15 @@ O agente só chama `registrar_pre_adocao` quando já tem todos os dados obrigat�
 ## 6. Rastreabilidade (R3)
 
 - **Arquivo de log:** cada execução grava uma linha JSON em `logs/trajetorias.jsonl` com `timestamp`, `session_id`, `mensagem_usuario`, `iteracoes`, `passos` (cada passo traz `iteracao`, `ferramenta`, `argumentos` e `resultado`), `acao_pendente` e `resposta_final`.
-- **Interface:** o botão "Ver raciocínio" do chat lista os passos executados pelo agente.
+- **Interface:** o botão "Ver raciocínio" do chat lista os passos executados pelo agente, com **argumentos e resultado** de cada ferramenta.
 - **Exemplo real:** [`catccino-web-project-main/logs/exemplo_trajetoria.jsonl`](catccino-web-project-main/logs/exemplo_trajetoria.jsonl). O log "ao vivo" (`trajetorias.jsonl`) é gerado localmente e não vai para o repositório.
 
 ## 7. Segurança (R4)
 
 - **Limite de iterações:** o laço roda no máximo `AGENT_MAX_ITERATIONS` vezes (padrão: 5). Ao estourar, o agente responde que não conseguiu concluir e pede para reformular.
-- **Validação dos argumentos:** toda ferramenta tem um schema Pydantic (tipos, tamanhos mínimos e descrições). Argumentos inválidos geram erro, que volta ao LLM como resultado da ferramenta, e nada é gravado.
+- **Validação dos argumentos:** toda ferramenta tem um schema Pydantic (tipos, tamanhos mínimos e descrições). Argumentos inválidos geram erro, que volta ao LLM como resultado da ferramenta, e nada é gravado. Na pré-adoção, um validador também rejeita dados que ainda são texto-modelo ("inserir", "informar", "preencher", "seu nome", "nome completo", "exemplo", "xpto", "..." e colchetes), para o agente pedir os dados reais em vez de inventá-los.
 - **Nenhuma execução arbitrária:** o agente só executa ferramentas que estão no mapa `TOOLS_MAP`. Qualquer outro nome é recusado. O código não usa `eval` nem `exec`, e as consultas SQL usam parâmetros (`?`).
-- **Confirmação humana:** a única ferramenta com efeito, `registrar_pre_adocao`, nunca é executada pelo laço. Ela vira uma ação pendente e só roda depois do clique em **Confirmar**.
+- **Confirmação humana:** a única ferramenta com efeito, `registrar_pre_adocao`, nunca é executada pelo laço. Ela vira uma ação pendente, guardada no servidor com um `action_id`, e só roda depois do clique em **Confirmar**. O cliente envia apenas o `action_id`, então não é possível gravar dados que o agente não propôs.
 - **Escopo e horário:** a API recusa perguntas fora do tema (filtro por palavras-chave, apenas no início da conversa) e responde com a mensagem de horário quando a loja está fechada.
 - **Chaves e dados:** configurações ficam em `.env` (listado no `.gitignore`; use o `.env.example` como modelo). O banco e os logs gerados também não vão para o Git. Todos os dados (gatos, ONG, interessados) são **fictícios**.
 
@@ -199,9 +199,9 @@ As pastas `services/`, `nginx/` e o `docker-compose.yaml` pertencem à versão o
 
 - **Modelo pequeno:** o Llama 3.2 3B às vezes escolhe a ferramenta errada ou responde sem consultar nada. Por isso o *system prompt* é explícito sobre quando usar cada ferramenta.
 - **Dois bancos separados:** as telas de adoção e o painel administrativo do site ainda usam o `localStorage` do navegador. As pré-adoções registradas pelo agente ficam no SQLite (consultáveis em `GET /pre-adocoes`) e **não aparecem no painel admin**.
-- **Confirmação no servidor:** a rota `/confirmar-acao` executa os argumentos que o front envia. Em um sistema real, o servidor guardaria a ação pendente e o front enviaria apenas um identificador.
+- **Ações pendentes em memória:** a ação que aguarda confirmação fica na RAM do servidor, sem prazo de validade, e se perde quando a API reinicia.
 - **Consulta de status** por nome parcial, sem autenticação (aceitável aqui porque os dados são fictícios).
-- **Validação básica:** o telefone é validado só por tamanho mínimo.
+- **Validação do telefone:** é uma validação simples (tamanho e bloqueio de texto-modelo); não há verificação de DDD real nem confirmação do número.
 - **Filtro de escopo por palavras-chave:** é simples e pode barrar uma primeira mensagem legítima sem nenhuma dessas palavras.
 
 ## 12. Referências
