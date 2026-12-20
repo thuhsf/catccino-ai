@@ -4,6 +4,10 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -28,6 +32,9 @@ app.add_middleware(
 
 
 def loja_aberta() -> bool:
+    # Modo demonstração: ignora dia e horário (CATCCINO_FORCAR_ABERTO=1 no .env)
+    if os.getenv("CATCCINO_FORCAR_ABERTO", "0") == "1":
+        return True
     agora = datetime.now(ZoneInfo("America/Recife"))
     hora = int(os.getenv("CATCCINO_HORA_TESTE", agora.hour))
     return agora.weekday() != 0 and 7 <= hora < 17  # segunda = 0 (fechado)
