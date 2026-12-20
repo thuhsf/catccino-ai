@@ -50,18 +50,19 @@ def init_db() -> None:
         total = cursor.fetchone()[0]
 
         if total == 0:
+            ong = "ONG Patinhas Carentes"
             gatos_iniciais = [
-                ("Mingau", "1 ano", "Carinhoso, calmo e adora colo", 1, 1, "ONG Felino Feliz", "disponivel"),
-                ("Luna", "8 meses", "Brincalhona, curiosa e sociável com outros gatos", 1, 1, "ONG AbriGato", "disponivel"),
-                ("Fred", "2 anos", "Tranquilo, observador e ideal para apartamento", 1, 1, "ONG Felino Feliz", "disponivel"),
-                ("Nina", "6 meses", "Muito dócil, energética e ama bolinhas", 1, 1, "Instituto Bigodes", "disponivel"),
-                ("Kofu", "3 anos", "Companheiro, silencioso e gosta de sonecas ao sol", 1, 1, "ONG AbriGato", "disponivel"),
-                ("Felpudo", "1 ano e meio", "Extrovertido, ronrona alto e adora visitas", 1, 1, "Instituto Bigodes", "disponivel"),
+                ("Mingau", "1 ano", "Macho", "Laranja", "Muito brincalhão e energético. Adora subir nas prateleiras.", 1, 1, ong, "disponivel"),
+                ("Luna", "2 anos", "Fêmea", "Preta", "Calma e independente. Ideal para apartamentos.", 1, 1, ong, "disponivel"),
+                ("Fred", "3 anos", "Macho", "Tigrado", "Tímido no começo, mas muito carinhoso. Tem FIV (Vírus da Imunodeficiência Felina): precisa ser o único gato da casa ou conviver com outro gato FIV positivo.", 1, 1, ong, "disponivel"),
+                ("Nina", "6 meses", "Fêmea", "Branca", "Muito dócil e adora brincar com bolinhas de papel.", 1, 1, ong, "disponivel"),
+                ("Jack Sparrow", "2 anos", "Macho", "Marrom", "Curioso, cheio de energia e adora brincar com água.", 1, 1, ong, "disponivel"),
+                ("Felpudo", "1 ano", "Macho", "Frajola", "Esperto e muito carinhoso. Adora brincar e dormir no colo.", 1, 1, ong, "disponivel"),
             ]
             cursor.executemany(
                 """
-                INSERT INTO gatos (nome, idade, temperamento, castrado, vacinado, ong_parceira, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO gatos (nome, idade, sexo, cor, temperamento, castrado, vacinado, ong_parceira, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 gatos_iniciais,
             )

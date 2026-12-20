@@ -92,11 +92,11 @@ def consultar_base_catccino(consulta: str) -> str:
 
 @tool(args_schema=ListarGatosInput)
 def listar_gatos_disponiveis(nome_gato: Optional[str] = None) -> str:
-    """Consulta no banco de dados SQLite os gatos disponíveis para adoção no Catccino, informando idade, temperamento, ONG parceira e status atual."""
+    """Consulta no banco de dados SQLite os gatos disponíveis para adoção no Catccino. USE ESTA FERRAMENTA para qualquer pergunta sobre gatos específicos (ex: Mingau, Luna, Fred, Nina, Jack Sparrow, Felpudo), incluindo idade, sexo, cor, temperamento, saúde, FIV, se pode morar/conviver com outros gatos, ONG parceira e status."""
     with get_connection() as conn:
         if nome_gato:
             row = conn.execute(
-                "SELECT id, nome, idade, temperamento, castrado, vacinado, ong_parceira, status FROM gatos WHERE LOWER(nome) = LOWER(?)",
+                "SELECT id, nome, idade, sexo, cor, temperamento, castrado, vacinado, ong_parceira, status FROM gatos WHERE LOWER(nome) = LOWER(?)",
                 (nome_gato.strip(),),
             ).fetchone()
             if not row:
@@ -104,7 +104,7 @@ def listar_gatos_disponiveis(nome_gato: Optional[str] = None) -> str:
             gatos = [row]
         else:
             gatos = conn.execute(
-                "SELECT id, nome, idade, temperamento, castrado, vacinado, ong_parceira, status FROM gatos WHERE status = 'disponivel'"
+                "SELECT id, nome, idade, sexo, cor, temperamento, castrado, vacinado, ong_parceira, status FROM gatos WHERE status = 'disponivel'"
             ).fetchall()
 
     if not gatos:
@@ -115,7 +115,7 @@ def listar_gatos_disponiveis(nome_gato: Optional[str] = None) -> str:
         castrado_txt = "Castrado" if g["castrado"] else "Não castrado"
         vacinado_txt = "Vacinado" if g["vacinado"] else "Não vacinado"
         linhas.append(
-            f"- {g['nome']} (ID {g['id']}): {g['idade']}, {g['temperamento']}. "
+            f"- {g['nome']} (ID {g['id']}): {g['sexo']}, {g['cor']}, {g['idade']}. {g['temperamento']} "
             f"Saúde: {castrado_txt}, {vacinado_txt}. ONG parceira: {g['ong_parceira']}. Status: {g['status']}."
         )
     return "\n".join(linhas)
