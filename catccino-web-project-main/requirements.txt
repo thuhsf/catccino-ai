@@ -1,0 +1,13 @@
+# API (FastAPI)
+fastapi
+uvicorn
+pydantic
+python-dotenv
+
+# Agente, RAG e banco vetorial (LangChain + Ollama + ChromaDB)
+langchain-core
+langchain-community
+langchain-text-splitters
+langchain-ollama
+langchain-chroma
+chromadb
