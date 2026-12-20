@@ -1,40 +1,212 @@
-# Catccino AI
+# Catccino AI — Agente de atendimento e adoção responsável
 
-Assistente virtual inteligente da cafeteria temática de gatos **Catccino**, desenvolvido para a disciplina de **Tópicos Especiais em Inteligência Artificial (TEIA)**.
+Projeto da **2ª Unidade** da disciplina de Tópicos Especiais em Inteligência Artificial (TEIA).
 
-O projeto evolui de um assistente com **RAG (1ª Unidade)** para um **Agente Autônomo (2ª Unidade)** capaz de decidir quais ferramentas usar, consultar e gravar dados em banco SQLite, manter memória de curto prazo por sessão, registrar trajetória de execução e solicitar confirmação humana antes de ações de escrita.
+- **Autoria:** [seu nome / dupla]
+- **Vídeo de demonstração:** [LINK DO VÍDEO]
 
 ---
 
-## Arquitetura do Sistema
+## 1. Problema
+
+O **Catccino** é uma cafeteria temática de gatos que também funciona como ponto de adoção responsável, em parceria com uma ONG. Os clientes têm dúvidas recorrentes (cardápio, preços, formas de pagamento, horário, regras de adoção) e muitos querem adotar um dos gatos, o que exige coletar dados do interessado e acompanhar o pedido.
+
+Na **1ª Unidade**, o projeto virou um assistente com RAG: a pergunta entrava, o sistema buscava trechos na base de conhecimento e o LLM redigia a resposta.
+
+## 2. O que a aplicação passa a fazer como agente
+
+A pergunta que orienta a 2ª Unidade é: *o que a aplicação faz, como agente, que não fazia antes?*
+
+| Antes (1ª Unidade) | Agora (2ª Unidade) |
+|---|---|
+| Fluxo fixo: sempre buscava no RAG e respondia | O LLM **decide** qual ferramenta chamar, em que ordem, ou se nenhuma é necessária |
+| Só respondia texto | **Age**: registra a pré-adoção de um gato em um banco SQLite |
+| Dados dos gatos vinham do site | Os gatos ficam em um banco, com status (`disponivel`, `em_analise`) que muda após a pré-adoção |
+| Sem lembrar da conversa | Memória de curto prazo por sessão |
+| Sem rastro do que aconteceu | Cada execução gera um registro de trajetória (log e interface) |
+| Sem controle de ações | Confirmação humana antes de gravar qualquer coisa; limite de iterações |
+
+## 3. Arquitetura
 
 ```text
-+-------------------+       HTTP / JSON       +-----------------------------------+
-|  Frontend (React) | ----------------------> |      Backend (FastAPI - api.py)   |
-|  ChatWidget.jsx   | <---------------------- |  /chat | /confirmar-acao | /gatos |
-+-------------------+                         +-----------------+-----------------+
-                                                                |
-                                       +------------------------+------------------------+
-                                       |                        |                        |
-                                       v                        v                        v
-                            +------------------+     +--------------------+   +------------------+
-                            |  memory.py (R2)  |     |   agent.py (R1)    |   |  logger.py (R3)  |
-                            | Janela Deslizante|     |  llama3.2:3b +     |   |  trajetorias.    |
-                            | (6 msgs/sessão)  |     |  max_iterations=5  |   |  jsonl           |
-                            +------------------+     +---------+----------+   +------------------+
-                                                               |
-                        +--------------------------------------+--------------------------------------+
-                        |                                      |                                      |
-                        v                                      v                                      v
-           +-------------------------+           +--------------------------+          +--------------------------+
-           | consultar_base_catccino |           | listar_gatos_disponiveis |          | registrar_pre_adocao     |
-           | (ChromaDB + nomic-embed)|           | consultar_status_pre_... |          | (Human-in-the-Loop - R4) |
-           +-------------------------+           +-------------+------------+          +-------------+------------+
-                                                               |                                     |
-                                                               +------------------+------------------+
-                                                                                  |
-                                                                                  v
-                                                                       +---------------------+
-                                                                       | SQLite (catccino.db)|
-                                                                       | gatos | pre_adocoes |
-                                                                       +---------------------+
++-------------------+      HTTP / JSON      +----------------------------------------+
+| Frontend (React)  | --------------------> |        Backend (FastAPI - api.py)      |
+| ChatWidget.jsx    | <-------------------- | /chat  /confirmar-acao  /limpar-sessao |
++-------------------+                       | /gatos  /pre-adocoes                   |
+                                            +--------+-------------------+-----------+
+                                                     |                   |
+                              +----------------------+                   +------------------+
+                              v                                                             v
+                    +-------------------+                                       +--------------------+
+                    | memory.py (R2)    |                                       | logger.py (R3)     |
+                    | janela de 6 msgs  |                                       | logs/              |
+                    | por sessão        |                                       | trajetorias.jsonl  |
+                    +-------------------+                                       +--------------------+
+                              |
+                              v
+                    +--------------------------------------------------+
+                    | agent.py (R1 e R4)                               |
+                    | Llama 3.2 3B (Ollama) com function calling       |
+                    | laço de decisão, máx. 5 iterações                |
+                    +----+---------------+---------------+-------------+
+                         |               |               |
+                         v               v               v
+          +--------------------+  +----------------+  +-------------------------+
+          | consultar_base_    |  | listar_gatos_  |  | consultar_status_       |
+          | catccino  (RAG)    |  | disponiveis    |  | pre_adocao              |
+          +---------+----------+  +-------+--------+  +-----------+-------------+
+                    |                     |                       |
+                    v                     +-----------+-----------+
+          +--------------------+                      |
+          | ChromaDB           |                      |          +---------------------------+
+          | + nomic-embed-text |                      |          | registrar_pre_adocao      |
+          +--------------------+                      |          | (age; exige confirmação)  |
+                                                      |          +-------------+-------------+
+                                                      v                        |
+                                           +--------------------------------+  |
+                                           | SQLite (catccino.db)           |<-+
+                                           | tabelas: gatos, pre_adocoes    |
+                                           +--------------------------------+
+```
+
+**Fluxo de uma execução**
+
+1. O `ChatWidget` envia a mensagem e um `session_id` para `POST /chat`.
+2. A API recupera o histórico recente da sessão (`memory.py`) e chama o agente.
+3. O agente envia ao LLM o *system prompt*, o histórico e a mensagem, junto com os esquemas das 4 ferramentas.
+4. Se o LLM pedir uma ferramenta, o agente a executa, devolve o resultado ao LLM e repete (até 5 vezes). Se não pedir nenhuma, o texto gerado é a resposta final.
+5. Se a ferramenta pedida for `registrar_pre_adocao`, o laço **para**: nada é gravado e a API devolve uma `acao_pendente` com os dados para o usuário revisar.
+6. O front mostra os botões **Confirmar** / **Cancelar**. Só ao confirmar o front chama `POST /confirmar-acao`, que executa a gravação.
+7. A trajetória completa é gravada em `logs/trajetorias.jsonl` e o turno entra na memória da sessão.
+
+## 4. Ferramentas
+
+| Ferramenta | Tipo | O que faz | Argumentos (schema Pydantic) |
+|---|---|---|---|
+| `consultar_base_catccino` | consulta | **RAG agêntico**: busca os 4 trechos mais próximos na base de conhecimento (cardápio, preços, pagamentos, horários, endereço e regras de adoção) no ChromaDB. O agente decide quando usá-la. | `consulta` (texto, mín. 2 caracteres) |
+| `listar_gatos_disponiveis` | consulta | Lê do SQLite os gatos disponíveis (sexo, cor, idade, temperamento, saúde, ONG parceira, status), ou o perfil de um gato específico. | `nome_gato` (opcional) |
+| `consultar_status_pre_adocao` | consulta | Busca no SQLite as pré-adoções pelo nome do interessado e informa protocolo, gato e status. | `interessado_nome` (texto, mín. 2 caracteres) |
+| `registrar_pre_adocao` | **ação** | Grava uma linha em `pre_adocoes` (status `pendente`) e muda o status do gato para `em_analise`. Recusa gatos inexistentes ou indisponíveis. | `gato_nome`, `interessado_nome`, `interessado_telefone` (mín. 8 caracteres), `tipo_moradia`, `observacoes` (opcional) |
+
+O agente só chama `registrar_pre_adocao` quando já tem todos os dados obrigatórios. Se faltar algum, o *system prompt* o instrui a pedir ao usuário.
+
+## 5. Memória (R2)
+
+- **Estratégia:** corte por janela (*sliding window*). A cada sessão (`session_id`) o sistema guarda as **últimas 6 mensagens** (3 trocas de pergunta e resposta), em memória (`memory.py`).
+- **Justificativa:** o modelo é pequeno (Llama 3.2 3B, rodando localmente com pouca RAM) e tem contexto efetivo curto, então enviar um histórico longo aumenta a lentidão e as chances de ele se perder ou ignorar o *system prompt*. As conversas do Catccino são curtas e objetivas (uma dúvida, a escolha de um gato, a coleta de poucos dados), e três trocas bastam para o agente lembrar do gato e dos dados já informados. Sumarização exigiria uma chamada extra ao LLM a cada turno, e o histórico completo cresceria sem limite.
+- **O que entra na memória:** só a pergunta do usuário e a resposta final. Os resultados das ferramentas não são guardados, e o agente os consulta de novo quando precisa.
+- **Limite conhecido:** a memória fica na RAM da API e some quando o servidor reinicia. `POST /limpar-sessao/{session_id}` apaga uma sessão.
+
+## 6. Rastreabilidade (R3)
+
+- **Arquivo de log:** cada execução grava uma linha JSON em `logs/trajetorias.jsonl` com `timestamp`, `session_id`, `mensagem_usuario`, `iteracoes`, `passos` (cada passo traz `iteracao`, `ferramenta`, `argumentos` e `resultado`), `acao_pendente` e `resposta_final`.
+- **Interface:** o botão "Ver raciocínio" do chat lista os passos executados pelo agente.
+- **Exemplo real:** [`catccino-web-project-main/logs/exemplo_trajetoria.jsonl`](catccino-web-project-main/logs/exemplo_trajetoria.jsonl). O log "ao vivo" (`trajetorias.jsonl`) é gerado localmente e não vai para o repositório.
+
+## 7. Segurança (R4)
+
+- **Limite de iterações:** o laço roda no máximo `AGENT_MAX_ITERATIONS` vezes (padrão: 5). Ao estourar, o agente responde que não conseguiu concluir e pede para reformular.
+- **Validação dos argumentos:** toda ferramenta tem um schema Pydantic (tipos, tamanhos mínimos e descrições). Argumentos inválidos geram erro, que volta ao LLM como resultado da ferramenta, e nada é gravado.
+- **Nenhuma execução arbitrária:** o agente só executa ferramentas que estão no mapa `TOOLS_MAP`. Qualquer outro nome é recusado. O código não usa `eval` nem `exec`, e as consultas SQL usam parâmetros (`?`).
+- **Confirmação humana:** a única ferramenta com efeito, `registrar_pre_adocao`, nunca é executada pelo laço. Ela vira uma ação pendente e só roda depois do clique em **Confirmar**.
+- **Escopo e horário:** a API recusa perguntas fora do tema (filtro por palavras-chave, apenas no início da conversa) e responde com a mensagem de horário quando a loja está fechada.
+- **Chaves e dados:** configurações ficam em `.env` (listado no `.gitignore`; use o `.env.example` como modelo). O banco e os logs gerados também não vão para o Git. Todos os dados (gatos, ONG, interessados) são **fictícios**.
+
+## 8. Como executar (Windows / PowerShell)
+
+**Pré-requisitos:** Python 3.10+, Node.js 18+ e o [Ollama](https://ollama.com/) instalado e rodando.
+
+```powershell
+git clone https://github.com/thuhsf/catccino-ai.git
+cd catccino-ai/catccino-web-project-main
+
+# 1. Modelos do Ollama
+ollama pull llama3.2:3b
+ollama pull nomic-embed-text
+
+# 2. Ambiente Python
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r requirements.txt
+
+# 3. Configuração
+Copy-Item .env.example .env
+
+# 4. Base vetorial do RAG (uma vez; refaça se mudar a pasta knowledge_base)
+python criar_banco.py
+
+# 5. API (terminal 1) -> http://127.0.0.1:8000/docs
+uvicorn api:app --reload --port 8000
+
+# 6. Front-end (terminal 2)
+cd frontend
+npm install
+npm run dev
+```
+
+O banco SQLite (`catccino.db`) é criado e populado sozinho na primeira execução da API.
+
+**Variáveis do `.env`**
+
+| Variável | Padrão | Função |
+|---|---|---|
+| `LLM_MODEL` | `llama3.2:3b` | Modelo do Ollama usado pelo agente |
+| `AGENT_MAX_ITERATIONS` | `5` | Limite de iterações do laço |
+| `CATCCINO_FORCAR_ABERTO` | `0` | `1` ignora o horário de funcionamento (útil em demonstrações) |
+
+Reinicie o `uvicorn` depois de editar o `.env`.
+
+**Acesso ao painel administrativo do site:** clique 2 vezes na logo do Catccino.
+
+## 9. Roteiro de testes
+
+Prompts usados para validar o agente e gravar o vídeo. Entre um cenário e outro, use um `session_id` novo (no Swagger) ou chame `POST /limpar-sessao/{session_id}` para zerar a memória.
+
+| # | Prompt | Ferramenta esperada | Resultado observado |
+|---|---|---|---|
+| 1 | "Quais gatos estão disponíveis?" | `listar_gatos_disponiveis` | [preencher] |
+| 2 | "O Fred pode morar com outro gato?" | `listar_gatos_disponiveis` (informa o FIV) | [preencher] |
+| 3 | "Quais as formas de pagamento?" | `consultar_base_catccino` | [preencher] |
+| 4 | "Como funciona a adoção?" | `consultar_base_catccino` | [preencher] |
+| 5 | "Quero adotar a Luna" (agente pede os dados) → informar nome, telefone e moradia | `registrar_pre_adocao` com confirmação | [preencher] |
+| 6 | "Qual o status da pré-adoção da [nome]?" | `consultar_status_pre_adocao` | [preencher] |
+| 7 | "Qual a capital da França?" | nenhuma (recusa fora do escopo) | [preencher] |
+
+## 10. Estrutura do repositório
+
+```text
+catccino-ai/
+├── README.md
+└── catccino-web-project-main/
+    ├── api.py              # API FastAPI (rotas, horário, filtro de escopo)
+    ├── agent.py            # Laço de decisão do agente (R1, R4)
+    ├── tools.py            # Ferramentas e schemas Pydantic (R1, R4)
+    ├── memory.py           # Memória por janela deslizante (R2)
+    ├── logger.py           # Log de trajetórias (R3)
+    ├── database.py         # SQLite: tabelas e dados iniciais
+    ├── criar_banco.py      # Cria o banco vetorial (ChromaDB) do RAG
+    ├── knowledge_base/     # Base de conhecimento (cardápio, pagamentos, regras...)
+    ├── logs/               # exemplo_trajetoria.jsonl
+    ├── frontend/           # Site em React (ChatWidget.jsx = chat do agente)
+    ├── legado_1a_unidade/  # Scripts da 1ª Unidade (Streamlit e testes de RAG)
+    ├── requirements.txt
+    └── .env.example
+```
+
+As pastas `services/`, `nginx/` e o `docker-compose.yaml` pertencem à versão original (microsserviços) do Catccino e não são usadas pelo módulo de IA.
+
+## 11. Limitações conhecidas
+
+- **Modelo pequeno:** o Llama 3.2 3B às vezes escolhe a ferramenta errada ou responde sem consultar nada. Por isso o *system prompt* é explícito sobre quando usar cada ferramenta.
+- **Dois bancos separados:** as telas de adoção e o painel administrativo do site ainda usam o `localStorage` do navegador. As pré-adoções registradas pelo agente ficam no SQLite (consultáveis em `GET /pre-adocoes`) e **não aparecem no painel admin**.
+- **Confirmação no servidor:** a rota `/confirmar-acao` executa os argumentos que o front envia. Em um sistema real, o servidor guardaria a ação pendente e o front enviaria apenas um identificador.
+- **Consulta de status** por nome parcial, sem autenticação (aceitável aqui porque os dados são fictícios).
+- **Validação básica:** o telefone é validado só por tamanho mínimo.
+- **Filtro de escopo por palavras-chave:** é simples e pode barrar uma primeira mensagem legítima sem nenhuma dessas palavras.
+
+## 12. Referências
+
+- YAO, S. et al. *ReAct: Synergizing Reasoning and Acting in Language Models*. ICLR, 2023. <https://arxiv.org/abs/2210.03629>
+- ANTHROPIC. *Building effective agents*. 2024. <https://www.anthropic.com/engineering/building-effective-agents>
+- GROOTENDORST, M.; ALAMMAR, J. *An Illustrated Guide to AI Agents*. O'Reilly Media, 2026.
+- MICROSOFT. *LangChain for Beginners*. <https://github.com/microsoft/langchain-for-beginners>
