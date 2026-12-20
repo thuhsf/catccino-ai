@@ -20,6 +20,8 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nome TEXT NOT NULL UNIQUE,
                 idade TEXT NOT NULL,
+                sexo TEXT NOT NULL,
+                cor TEXT NOT NULL,
                 temperamento TEXT NOT NULL,
                 castrado INTEGER NOT NULL DEFAULT 1,
                 vacinado INTEGER NOT NULL DEFAULT 1,
