@@ -164,9 +164,9 @@ Prompts usados para validar o agente e gravar o vídeo. Entre um cenário e outr
 
 | # | Prompt | Ferramenta esperada | Resultado observado |
 |---|---|---|---|
-| 1 | "Quais gatos estão disponíveis?" | `listar_gatos_disponiveis` | [preencher] |
-| 2 | "O Fred pode morar com outro gato?" | `listar_gatos_disponiveis` (informa o FIV) | [preencher] |
-| 3 | "Quais as formas de pagamento?" | `consultar_base_catccino` | [preencher] |
+| 1 | "Quais gatos estão disponíveis?" | `listar_gatos_disponiveis` | Chamou `listar_gatos_disponiveis` e listou os 6 gatos com sexo, cor, idade, temperamento, saúde, ONG Patinhas Carentes e status. |
+| 2 | "O Fred pode morar com outro gato?" | `listar_gatos_disponiveis` (informa o FIV) | No 1º teste escreveu a chamada da ferramenta como texto puro; após ajustar a docstring em `tools.py`, chamou `listar_gatos_disponiveis(nome_gato="Fred")` e explicou sobre o FIV. |
+| 3 | "Quais as formas de pagamento?" | `consultar_base_catccino` | Chamou `consultar_base_catccino` e respondeu PIX (`catccino@hotmail.com`), cartão de débito e cartão de crédito. |
 | 4 | "Como funciona a adoção?" | `consultar_base_catccino` | [preencher] |
 | 5 | "Quero adotar a Luna" (agente pede os dados) → informar nome, telefone e moradia | `registrar_pre_adocao` com confirmação | [preencher] |
 | 6 | "Qual o status da pré-adoção da [nome]?" | `consultar_status_pre_adocao` | [preencher] |
