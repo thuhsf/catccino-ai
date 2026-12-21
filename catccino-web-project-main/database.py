@@ -70,6 +70,17 @@ def init_db() -> None:
         conn.commit()
 
 
+def atualizar_status_gato(nome_gato: str, status: str = "Aguardando retorno") -> bool:
+    """Atualiza o status de um gato pelo nome (ex: 'Aguardando retorno' após pré-adoção)."""
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "UPDATE gatos SET status = ? WHERE LOWER(nome) = LOWER(?)",
+            (status, nome_gato),
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
 if __name__ == "__main__":
     init_db()
     with get_connection() as conn:

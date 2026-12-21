@@ -1,1 +1,1 @@
-"O Catccino funciona de terça-feira a domingo, das 7h às 17h."
+"O Catccino funciona de segunda-feira a domingo, das 7h às 18h."

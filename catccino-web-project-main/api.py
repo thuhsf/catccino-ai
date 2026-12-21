@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from agent import consumir_acao_pendente, executar_acao_confirmada, executar_agente
-from database import get_connection, init_db
+from database import atualizar_status_gato, get_connection, init_db
 from logger import registrar_trajetoria
 from memory import limpar_sessao, obter_historico, registrar_turno
 
@@ -36,7 +36,7 @@ def loja_aberta() -> bool:
         return True
     agora = datetime.now(ZoneInfo("America/Recife"))
     hora = int(os.getenv("CATCCINO_HORA_TESTE", agora.hour))
-    return agora.weekday() != 0 and 7 <= hora < 17  # segunda = 0 (fechado)
+    return 7 <= hora < 17  # aberto todos os dias, incluindo segunda-feira
 
 
 # ==========================================
@@ -56,6 +56,7 @@ class Pergunta(BaseModel):
     session_id: str = "default"
     qtd_gatos: int = 0
     gatos: list[Gato] = []
+    usuario_nome: str | None = None
 
 
 class ConfirmacaoAcao(BaseModel):
@@ -96,7 +97,7 @@ def pergunta_e_sobre_catccino(texto: str, gatos: list[Gato] | None = None) -> bo
 def chat(p: Pergunta):
     if not loja_aberta():
         return {
-            "resposta": "Desculpe, nosso horário de funcionamento já encerrou por hoje (funcionamos de terça a domingo, das 7h às 17h). Volte quando estivermos abertos!",
+            "resposta": "Desculpe, nosso horário de funcionamento já encerrou por hoje (funcionamos todos os dias, das 7h às 17h). Volte quando estivermos abertos!",
             "loja_fechada": True,
             "passos": [],
             "iteracoes": 0,
@@ -130,7 +131,11 @@ def chat(p: Pergunta):
         }
 
     try:
-        resultado = executar_agente(p.mensagem, historico=historico)
+        resultado = executar_agente(
+            p.mensagem,
+            historico=historico,
+            usuario_nome=p.usuario_nome,
+        )
 
         # R3: Grava trajetória em logs/trajetorias.jsonl
         registrar_trajetoria(p.session_id, p.mensagem, resultado)
@@ -174,6 +179,9 @@ def confirmar_acao(payload: ConfirmacaoAcao):
         ferramenta = acao["ferramenta"]
         argumentos = acao["argumentos"]
         resultado_execucao = executar_acao_confirmada(ferramenta, argumentos)
+
+        if ferramenta == "registrar_pre_adocao" and argumentos.get("gato_nome"):
+            atualizar_status_gato(argumentos["gato_nome"], "Aguardando retorno")
 
         registrar_turno(
             payload.session_id,

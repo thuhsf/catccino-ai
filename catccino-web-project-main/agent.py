@@ -46,13 +46,20 @@ def executar_agente(
     mensagem: str,
     historico: list[Any] | None = None,
     max_iterations: int = MAX_ITERATIONS,
+    usuario_nome: str | None = None,
 ) -> dict[str, Any]:
     """
     Executa o laço de decisão do agente com limite de iterações (R1 e R4).
     Retorna a resposta final, os passos executados e, se aplicável,
     uma ação pendente (com action_id salvo no servidor) que exige confirmação humana.
     """
-    mensagens: list[Any] = [SystemMessage(content=SYSTEM_PROMPT)]
+    contexto_usuario = (
+        f"\n\nContexto da sessão: o usuário ESTÁ LOGADO como '{usuario_nome}'. "
+        f"Se ele quiser adotar um gato, use automaticamente esse nome em interessado_nome."
+        if usuario_nome
+        else "\n\nContexto da sessão: o usuário NÃO está logado."
+    )
+    mensagens: list[Any] = [SystemMessage(content=SYSTEM_PROMPT + contexto_usuario)]
     if historico:
         mensagens.extend(historico)
     mensagens.append(HumanMessage(content=mensagem))
@@ -91,6 +98,27 @@ def executar_agente(
 
             # R4: Validação Pydantic + Confirmação humana antes de qualquer escrita no banco
             if nome_tool in FERRAMENTAS_COM_CONFIRMACAO:
+                if not usuario_nome:
+                    msg_login = (
+                        "Para solicitar uma pré-adoção pelo chat, você precisa estar "
+                        "logado na sua conta. Faça login e tente novamente."
+                    )
+                    passos.append({
+                        "iteracao": iteracao,
+                        "ferramenta": nome_tool,
+                        "argumentos": args_tool,
+                        "resultado": "BLOQUEADO: usuário não autenticado.",
+                    })
+                    return {
+                        "resposta": msg_login,
+                        "passos": passos,
+                        "iteracoes": iteracao,
+                        "acao_pendente": None,
+                    }
+
+                # Garante o nome do usuário logado automaticamente
+                args_tool["interessado_nome"] = usuario_nome
+
                 schema = TOOLS_MAP[nome_tool].args_schema
                 try:
                     if schema is not None:
