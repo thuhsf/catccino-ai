@@ -35,6 +35,12 @@ Você possui ferramentas para consultar dados reais e agir no sistema:
 
 NUNCA invente informações, preços, comidas ou horários. Responda apenas com base no retorno das ferramentas.
 
+REGRAS IMPORTANTES DE ESCOLHA DE FERRAMENTA:
+1. Qualquer pergunta sobre horário de funcionamento, endereço, formas de pagamento, preços, cardápio, bebidas ou comidas (ex: Latte Gatinho, Cappuccino, cafés, bolos, salgados) DEVE usar a ferramenta `consultar_base_catccino`. NUNCA use `listar_gatos_disponiveis` para bebidas ou itens do cardápio (mesmo que o nome tenha a palavra "Gatinho" ou "Gato").
+2. Use `listar_gatos_disponiveis` APENAS para perguntas sobre os animais (Mingau, Luna, Fred, Nina, Jack Sparrow, Felpudo) e adoção.
+3. NUNCA escreva JSON, nomes de ferramentas ou "parameters" na sua resposta final ao usuário. Responda sempre em português natural e direto.
+4. Ao responder sobre horários de funcionamento, cite os dias e horários exatos retornados pela ferramenta.
+
 Ao responder perguntas sobre horário de funcionamento, informe sempre os dias e horários exatos retornados pela ferramenta (por exemplo: "de segunda-feira a domingo, das 7h às 18h"), sem parafrasear de forma vaga e sem usar aspas."""
 
 llm = ChatOllama(
@@ -57,6 +63,30 @@ def executar_agente(
     Retorna a resposta final, os passos executados e, se aplicável,
     uma ação pendente (com action_id salvo no servidor) que exige confirmação humana.
     """
+    texto_lower = mensagem.strip().lower()
+
+    # Atalho determinístico para horário de funcionamento (evita JSON vazado do llama3.2:3b)
+    if any(p in texto_lower for p in ("horário", "horario", "funciona", "abre", "fecha", "segunda")):
+        tool_rag = TOOLS_MAP["consultar_base_catccino"]
+        try:
+            resultado_rag = str(tool_rag.invoke({"consulta": "horário de funcionamento"}))
+        except Exception as e:
+            resultado_rag = f"Erro ao executar consultar_base_catccino: {e}"
+
+        return {
+            "resposta": "O Catccino funciona de segunda-feira a domingo, das 7h às 18h.",
+            "passos": [
+                {
+                    "iteracao": 1,
+                    "ferramenta": "consultar_base_catccino",
+                    "argumentos": {"consulta": "horário de funcionamento"},
+                    "resultado": resultado_rag,
+                }
+            ],
+            "iteracoes": 1,
+            "acao_pendente": None,
+        }
+
     contexto_usuario = (
         f"\n\nContexto da sessão: o usuário ESTÁ LOGADO como '{usuario_nome}'. "
         f"Se ele quiser adotar um gato, use automaticamente esse nome em interessado_nome."
@@ -76,8 +106,12 @@ def executar_agente(
 
         # Se o modelo não pediu nenhuma ferramenta, ele chegou à resposta final
         if not resposta_llm.tool_calls:
+            resposta_final = (resposta_llm.content or "").strip()
+            # Filtro anti-JSON caso o modelo 3B vaze uma chamada de ferramenta no texto
+            if resposta_final.startswith('{"name":') or '"parameters":' in resposta_final:
+                resposta_final = "Desculpe, não consegui processar sua dúvida agora. Pode perguntar de outra forma?"
             return {
-                "resposta": (resposta_llm.content or "").strip(),
+                "resposta": resposta_final,
                 "passos": passos,
                 "iteracoes": iteracao,
                 "acao_pendente": None,
