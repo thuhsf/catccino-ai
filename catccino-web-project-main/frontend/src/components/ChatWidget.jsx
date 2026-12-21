@@ -36,8 +36,13 @@ export function ChatWidget() {
 
   const navigate = useNavigate();
 
-  const { user } = useAuth();
-  const nomeUsuario = user?.nome || user?.name || user?.username || null;
+const { customer } = useAuth();
+  const nomeUsuario =
+    customer?.nome ||
+    customer?.name ||
+    customer?.username ||
+    customer?.email ||
+    null;
 
   const togglePassos = (index) => {
     setPassosAbertos((prev) => ({ ...prev, [index]: !prev[index] }));
