@@ -1,55 +1,123 @@
 # Catccino — Cafeteria Temática de Gatos & Assistente de IA
 
-Projeto full-stack desenvolvido para a 2ª unidade de **Tópicos Especiais em Inteligência Artificial (TEIA)**, unindo uma cafeteria temática de gatos e ponto de adoção responsável a uma assistente virtual inteligente com **RAG**, **memória de sessão**, **rastreabilidade** e **confirmação humana (Human-in-the-Loop)**.
+Projeto full-stack desenvolvido para a 2ª unidade da disciplina **Tópicos Especiais em Inteligência Artificial (TEIA)**.
+
+O Catccino une uma **cafeteria temática de gatos com ponto de adoção responsável** a uma **assistente virtual inteligente** que usa **RAG**, **memória de sessão**, **rastreabilidade** e **confirmação humana (Human-in-the-Loop)**.
+
+## Sumário
+
+- [Visão geral](#visão-geral)
+- [Assistente virtual de IA](#assistente-virtual-de-ia)
+- [Aplicação web](#aplicação-web)
+- [Tecnologias](#tecnologias)
+- [Pré-requisitos](#pré-requisitos)
+- [Como rodar](#como-rodar)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Rotas do frontend](#rotas-do-frontend)
 
 ---
 
-## Principais Funcionalidades
+## Visão geral
 
-### Assistente Virtual de IA (R1 a R4)
-- **Laço de decisão (R1):** Agente construído com LangChain + Ollama (`llama3.2:3b`) que decide dinamicamente quando consultar o RAG (`consultar_base_catccino`), listar gatos (`listar_gatos_disponiveis`), checar status de adoção (`consultar_status_pre_adocao`) ou registrar pré-adoção (`registrar_pre_adocao`), com limite configurável de iterações (`AGENT_MAX_ITERATIONS`).
-- **Memória de curto prazo (R2):** Histórico isolado por sessão (`session_id` gerado no frontend) para manter o contexto durante a conversa.
-- **Rastreabilidade (R3):** Cada resposta da assistente exibe o botão **"Ver raciocínio"**, detalhando cada iteração, a ferramenta acionada, os argumentos enviados e o resultado obtido.
-- **Segurança e Human-in-the-Loop (R4):**
-  - A pré-adoção pelo chat é **restrita a usuários autenticados** (puxando automaticamente o nome do usuário logado via `customer` do `AuthContext`).
-  - Ações de escrita no banco (`registrar_pre_adocao`) exigem **validação via Pydantic** e **confirmação explícita** do usuário através dos botões **Confirmar / Cancelar**, com `action_id` de uso único armazenado no servidor (`ACOES_PENDENTES`).
-  - **Robustez para modelo local (`llama3.2:3b`):** Inclui RAG otimizado (`k=2`), atalho determinístico para perguntas de horário de funcionamento (mantendo a execução real e rastreável da ferramenta) e filtro anti-JSON na saída final.
-
-### Aplicação Web & Sincronização
-- **Vitrine de Adoção (`/adocao`):** Cards dos gatinhos (Mingau, Luna, Fred, Nina, Jack Sparrow, Felpudo) sincronizados dinamicamente com os status **Disponível**, **Aguardando retorno da ONG** e **Adotado(a)**.
-- **Painel Administrativo (`/patinha-vip-42x9`):** Gestão de gatos, cardápio e solicitações de adoção, com edição direta de status.
-- **Autenticação (`AuthContext`):** Sessão persistida em `localStorage` expondo `customer`, `token` e `isAuthenticated` para todo o frontend, incluindo o `ChatWidget`.
+| Camada | O que faz |
+|---|---|
+| **Frontend** (React) | Site da cafeteria, vitrine de adoção, login, painel admin e chat flutuante com a assistente. |
+| **Backend** (FastAPI) | API REST, banco SQLite e o agente de IA que roda localmente via Ollama. |
+| **IA** (LangChain + Ollama) | Agente que decide sozinho qual ferramenta usar para responder cada pergunta. |
 
 ---
 
-## Tecnologias Utilizadas
+## Assistente virtual de IA
 
-- **Backend:** Python, FastAPI, Uvicorn, LangChain, Ollama (`llama3.2:3b`), ChromaDB (`nomic-embed-text`), SQLite, Pydantic.
-- **Frontend:** React, Vite, React Router, Tailwind CSS.
+A assistente atende os requisitos **R1 a R4** da disciplina.
+
+### R1 — Laço de decisão
+
+O agente é construído com **LangChain + Ollama (`llama3.2:3b`)** e decide dinamicamente qual ferramenta acionar a cada mensagem:
+
+| Ferramenta | Para que serve |
+|---|---|
+| `consultar_base_catccino` | Consulta a base de conhecimento (RAG) sobre a cafeteria: horários, regras, cardápio etc. |
+| `listar_gatos_disponiveis` | Lista os gatos disponíveis para adoção. |
+| `consultar_status_pre_adocao` | Verifica o status de uma pré-adoção. |
+| `registrar_pre_adocao` | Registra uma pré-adoção (ação de escrita, exige confirmação). |
+
+O número máximo de iterações do laço é configurável pela variável `AGENT_MAX_ITERATIONS`.
+
+### R2 — Memória de curto prazo
+
+O histórico da conversa é **isolado por sessão**. O frontend gera um `session_id`, e o agente usa esse identificador para manter o contexto durante a conversa.
+
+### R3 — Rastreabilidade
+
+Toda resposta da assistente traz o botão **"Ver raciocínio"**, que mostra:
+
+- cada iteração do agente;
+- a ferramenta acionada;
+- os argumentos enviados;
+- o resultado obtido.
+
+### R4 — Segurança e Human-in-the-Loop
+
+- **Apenas usuários autenticados** podem fazer pré-adoção pelo chat. O nome do usuário logado é obtido automaticamente do `customer` do `AuthContext`.
+- **Validação com Pydantic** nos dados de qualquer ação de escrita no banco (`registrar_pre_adocao`).
+- **Confirmação explícita:** antes de gravar, o usuário precisa clicar em **Confirmar** ou **Cancelar**. Cada ação pendente tem um `action_id` de uso único, guardado no servidor (`ACOES_PENDENTES`).
+
+### Ajustes para o modelo local (`llama3.2:3b`)
+
+Como o modelo é pequeno, foram feitas algumas adaptações para deixá-lo mais confiável:
+
+- **RAG otimizado** com `k=2` (apenas os 2 trechos mais relevantes).
+- **Atalho determinístico** para perguntas sobre horário de funcionamento. A ferramenta continua sendo executada de verdade e aparece no "Ver raciocínio".
+- **Filtro anti-JSON** na resposta final, para que o usuário nunca veja JSON bruto do modelo.
+
+---
+
+## Aplicação web
+
+- **Vitrine de adoção (`/adocao`):** cards dos gatinhos (Mingau, Luna, Fred, Nina, Jack Sparrow e Felpudo), sincronizados com o status de cada um: **Disponível**, **Aguardando retorno da ONG** ou **Adotado(a)**.
+- **Painel administrativo (`/patinha-vip-42x9`):** gestão de gatos, cardápio e solicitações de adoção, com edição direta de status.
+- **Autenticação (`AuthContext`):** a sessão fica salva no `localStorage` e expõe `customer`, `token` e `isAuthenticated` para todo o frontend, inclusive para o `ChatWidget`.
+
+---
+
+## Tecnologias
+
+**Backend:** Python, FastAPI, Uvicorn, LangChain, Ollama (`llama3.2:3b`), ChromaDB (`nomic-embed-text`), SQLite, Pydantic.
+
+**Frontend:** React, Vite, React Router, Tailwind CSS.
 
 ---
 
 ## Pré-requisitos
 
-Antes de rodar o projeto, certifique-se de ter instalado:
 - **Python 3.10+**
 - **Node.js 18+** e **npm**
-- **Ollama** instalado e rodando localmente
+- **[Ollama](https://ollama.com)** instalado e rodando localmente
 
-Baixe os modelos necessários no Ollama:
+Baixe os modelos necessários:
 
 ```bash
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
+```
 
-Como Rodar o Projeto
-1. Clonar o repositório
-git clone [https://github.com/thuhsf/catccino-ai.git](https://github.com/thuhsf/catccino-ai.git)
+---
+
+## Como rodar
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/thuhsf/catccino-ai.git
 cd catccino-ai/catccino-web-project-main
-2. Iniciar o Backend (FastAPI + Agente IA)
-Abra um terminal na pasta do projeto (catccino-web-project-main):
+```
 
-Bash
+### 2. Iniciar o backend (FastAPI + agente de IA)
+
+Na pasta `catccino-web-project-main`:
+
+```powershell
 # Criar e ativar o ambiente virtual (Windows PowerShell)
 python -m venv venv
 .\venv\Scripts\Activate.ps1
@@ -59,31 +127,55 @@ pip install -r requirements.txt
 
 # Iniciar o servidor da API
 uvicorn api:app --reload
-O backend ficará disponível em: http://127.0.0.1:8000
+```
 
-3. Iniciar o Frontend (React + Vite)
-Abra outro terminal e entre na pasta frontend:
+O backend ficará disponível em **http://127.0.0.1:8000**.
 
+> No Linux/macOS, ative o ambiente com `source venv/bin/activate`.
+
+### 3. Iniciar o frontend (React + Vite)
+
+Em **outro terminal**:
+
+```bash
 cd frontend
 npm install
 npm run dev
+```
 
-Acesse a aplicação no endereço exibido pelo Vite (geralmente http://localhost:3000).
+Acesse o endereço exibido pelo Vite (geralmente **http://localhost:3000**).
 
-Estrutura Principalcatccino-web-project-main/
-├── api.py                 # Endpoints FastAPI (/chat, /confirmar-acao, etc.)
-├── agent.py               # Agente LangChain, atalho de horário, filtro anti-JSON e R4
-├── tools.py               # Ferramentas do agente e RAG (ChromaDB, k=2)
-├── database.py            # Conexão e operações com SQLite
-├── requirements.txt       # Dependências Python
+---
+
+## Estrutura do projeto
+
+```text
+catccino-web-project-main/
+├── api.py               # Endpoints FastAPI (/chat, /confirmar-acao, etc.)
+├── agent.py             # Agente LangChain, atalho de horário, filtro anti-JSON e R4
+├── tools.py             # Ferramentas do agente e RAG (ChromaDB, k=2)
+├── database.py          # Conexão e operações com SQLite
+├── requirements.txt     # Dependências Python
 └── frontend/
     └── src/
         ├── components/
-        │   └── ChatWidget.jsx     # Chat flutuante, rastreabilidade e botões Confirmar/Cancelar
+        │   └── ChatWidget.jsx       # Chat flutuante, rastreabilidade e botões Confirmar/Cancelar
         ├── context/
-        │   └── AuthContext.jsx    # Autenticação e contexto (customer)
+        │   └── AuthContext.jsx      # Autenticação e contexto (customer)
         └── pages/
-            ├── Adocao.jsx         # Vitrine pública de adoção dos gatinhos
-            ├── FormularioAdocao.jsx
-            └── Admin.jsx          # Painel administrativo (/patinha-vip-42x9)
-Rotas Principais/ — Página inicial/cardapio — Cardápio da cafeteria/adocao — Vitrine de adoção dos gatinhos/login — Login e cadastro de usuário/patinha-vip-42x9 — Painel administrativo
+            ├── Adocao.jsx           # Vitrine pública de adoção
+            ├── FormularioAdocao.jsx # Formulário de adoção
+            └── Admin.jsx            # Painel administrativo
+```
+
+---
+
+## Rotas do frontend
+
+| Rota | Descrição |
+|---|---|
+| `/` | Página inicial |
+| `/cardapio` | Cardápio da cafeteria |
+| `/adocao` | Vitrine de adoção dos gatinhos |
+| `/login` | Login e cadastro de usuário |
+| `/patinha-vip-42x9` | Painel administrativo |
