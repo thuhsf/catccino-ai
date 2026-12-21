@@ -33,7 +33,9 @@ Você possui ferramentas para consultar dados reais e agir no sistema:
 - consultar_status_pre_adocao: use quando o usuário quiser saber o andamento de uma solicitação de pré-adoção já feita.
 - registrar_pre_adocao: use apenas quando o usuário pedir para adotar um gato e já tiver informado todos os dados obrigatórios (nome do gato, nome completo, telefone/WhatsApp e tipo de moradia). Se faltar algum dado, peça educadamente antes de chamar a ferramenta.
 
-NUNCA invente informações, preços, comidas ou horários. Responda apenas com base no retorno das ferramentas."""
+NUNCA invente informações, preços, comidas ou horários. Responda apenas com base no retorno das ferramentas.
+
+Ao responder perguntas sobre horário de funcionamento, informe sempre os dias e horários exatos retornados pela ferramenta (por exemplo: "de segunda-feira a domingo, das 7h às 18h"), sem parafrasear de forma vaga e sem usar aspas."""
 
 llm = ChatOllama(
     model=os.getenv("LLM_MODEL", "llama3.2:3b"),

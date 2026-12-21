@@ -135,14 +135,14 @@ export default function Adocao() {
               </div>
 
               <div className="p-6 flex flex-col flex-1">
-                <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
                   <h3 className="font-display text-2xl font-bold text-ink">
                     {gato.nome}
                   </h3>
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${getStatusClass(
-                      statusExibido
-                    )}`}
+                  className={`rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${getStatusClass(
+                    statusExibido
+                  )}`}
                   >
                     {statusExibido}
                   </span>
