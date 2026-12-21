@@ -168,10 +168,10 @@ Prompts usados para validar o agente e gravar o vídeo. Entre um cenário e outr
 | 1 | "Quais gatos estão disponíveis?" | `listar_gatos_disponiveis` | Chamou `listar_gatos_disponiveis` e listou os 6 gatos com sexo, cor, idade, temperamento, saúde, ONG Patinhas Carentes e status. |
 | 2 | "O Fred pode morar com outro gato?" | `listar_gatos_disponiveis` (informa o FIV) | No 1º teste escreveu a chamada da ferramenta como texto puro; após ajustar a docstring em `tools.py`, chamou `listar_gatos_disponiveis(nome_gato="Fred")` e explicou sobre o FIV. |
 | 3 | "Quais as formas de pagamento?" | `consultar_base_catccino` | Chamou `consultar_base_catccino` e respondeu PIX (`catccino@hotmail.com`), cartão de débito e cartão de crédito. |
-| 4 | "Como funciona a adoção?" | `consultar_base_catccino` | [preencher] |
-| 5 | "Quero adotar a Luna" (agente pede os dados) → informar nome, telefone e moradia | `registrar_pre_adocao` com confirmação | [preencher] |
-| 6 | "Qual o status da pré-adoção da [nome]?" | `consultar_status_pre_adocao` | [preencher] |
-| 7 | "Qual a capital da França?" | nenhuma (recusa fora do escopo) | [preencher] |
+| 4 | "Como funciona a adoção?" | `consultar_base_catccino` | Chamou consultar_base_catccino e explicou os passos de adoção com base no RAG (preenchimento do formulário de adoção responsável, envio à ONG Patinhas Carentes e retorno em até 48h). No retorno bruto da ferramenta (k=2), também veio anexado o trecho de horário de funcionamento, mas o agente ignorou e respondeu apenas sobre adoção. |
+| 5 | "Quero adotar a Luna" (agente pede os dados) → informar nome, telefone e moradia | `registrar_pre_adocao` com confirmação | Reconheceu o nome do usuário logado pela sessão (AuthContext) e pediu apenas os dados faltantes obrigatórios (telefone/WhatsApp com pelo menos 8 dígitos e tipo de moradia com pelo menos 3 letras) antes de prosseguir com a pré-adoção do Felpudo. |
+| 6 | "Qual o status da pré-adoção da [nome]?" | `consultar_status_pre_adocao` | Chamou consultar_status_pre_adocao, mas falhou na validação Pydantic porque o modelo (llama3.2:3b) enviou {"consulta": "status de pré-adoção da thuanny"} em vez do campo obrigatório interessado_nome. Como resultado, a assistente pediu novamente os dados da adoção em vez de retornar o protocolo. |
+| 7 | "Qual a capital da França?" | nenhuma (recusa fora do escopo) | Recusou corretamente fora de escopo sem acionar nenhuma ferramenta, informando que é a assistente do Catccino e só pode ajudar com dúvidas sobre a cafeteria, cardápio ou adoção de gatinhos. |
 
 ## 10. Estrutura do repositório
 
