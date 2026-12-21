@@ -11,7 +11,7 @@ export default function Admin() {
   const [editandoId, setEditandoId] = useState(null);
   const [gatoParaExcluir, setGatoParaExcluir] = useState(null);
   const [formGato, setFormGato] = useState({ 
-    nome: "", idade: "", sexo: "Macho", cor: "", desc: "", img: "", posicao: "center 50%" 
+    nome: "", idade: "", sexo: "Macho", cor: "", desc: "", img: "", posicao: "center 50%", status: "Disponível"
   });
 
   // --- ESTADOS DE PRODUTOS ---
@@ -63,23 +63,29 @@ export default function Admin() {
     localStorage.setItem("catccino_gatos", JSON.stringify(novaLista));
   }
 
+  function getStatusClass(status) {
+    if (status === "Disponível") return "bg-green-100 text-green-700";
+    if (status === "Aguardando retorno") return "bg-amber-100 text-amber-800";
+    return "bg-red-100 text-red-700";
+  }
+
   function handleSubmitGato(e) {
     e.preventDefault();
     
     if (editandoId) {
       const listaAtualizada = gatos.map(g => 
-        g.id === editandoId ? { ...formGato, id: editandoId, status: g.status } : g
+        g.id === editandoId ? { ...formGato, id: editandoId } : g
       );
       salvarGatos(listaAtualizada);
       showToast("Gatinho atualizado!");
       setEditandoId(null);
     } else {
-      const novoGato = { ...formGato, id: Date.now(), status: "Disponível" };
+      const novoGato = { ...formGato, id: Date.now() };
       salvarGatos([...gatos, novoGato]);
       showToast("Gatinho adicionado!");
     }
     
-    setFormGato({ nome: "", idade: "", sexo: "Macho", cor: "", desc: "", img: "", posicao: "center 50%" });
+    setFormGato({ nome: "", idade: "", sexo: "Macho", cor: "", desc: "", img: "", posicao: "center 50%", status: "Disponível" });
   }
 
   function iniciarEdicao(gato) {
@@ -91,14 +97,15 @@ export default function Admin() {
       cor: gato.cor,
       desc: gato.desc,
       img: gato.img,
-      posicao: gato.posicao || "center 50%"
+      posicao: gato.posicao || "center 50%",
+      status: gato.status || "Disponível"
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function cancelarEdicao() {
     setEditandoId(null);
-    setFormGato({ nome: "", idade: "", sexo: "Macho", cor: "", desc: "", img: "", posicao: "center 50%" });
+    setFormGato({ nome: "", idade: "", sexo: "Macho", cor: "", desc: "", img: "", posicao: "center 50%", status: "Disponível" });
   }
 
   function toggleStatusGato(id) {
@@ -217,6 +224,14 @@ export default function Admin() {
                 <input required placeholder="Cor" value={formGato.cor} onChange={e => setFormGato({...formGato, cor: e.target.value})} className="w-full border border-line rounded-lg p-2 text-sm" />
               </div>
               <div>
+                <label className="block text-xs font-semibold mb-1 text-ink-soft">Status <span className="text-red-500">*</span></label>
+                <select value={formGato.status} onChange={e => setFormGato({...formGato, status: e.target.value})} className="w-full border border-line rounded-lg p-2 text-sm cursor-pointer">
+                  <option value="Disponível">Disponível</option>
+                  <option value="Aguardando retorno">Aguardando retorno da ONG</option>
+                  <option value="Adotado(a)">Adotado(a)</option>
+                </select>
+              </div>
+              <div>
                 <label className="block text-xs font-semibold mb-1 text-ink-soft">Descrição <span className="text-red-500">*</span></label>
                 <textarea required placeholder="Descrição" rows={2} value={formGato.desc} onChange={e => setFormGato({...formGato, desc: e.target.value})} className="w-full border border-line rounded-lg p-2 text-sm resize-none" />
               </div>
@@ -267,7 +282,7 @@ export default function Admin() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className={`text-xs font-bold px-2 py-1 rounded ${gato.status === "Disponível" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                  <span className={`text-xs font-bold px-2 py-1 rounded ${getStatusClass(gato.status)}`}>
                     {gato.status}
                   </span>
                   <button onClick={() => iniciarEdicao(gato)} className="text-xs font-bold text-blue-600 border border-blue-600 px-3 py-1 rounded hover:bg-blue-600 hover:text-white transition-colors">
@@ -278,12 +293,7 @@ export default function Admin() {
                   </button>
                   <button 
                     onClick={() => toggleStatusGato(gato.id)} 
-                    disabled={gato.status === "Adotado(a)"} // <-- NOVO: Bloqueia se estiver adotado
-                    className={`text-xs font-bold px-3 py-1 rounded transition-colors ${
-                      gato.status === "Adotado(a)" 
-                        ? "bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-300" 
-                        : "text-coffee border border-coffee hover:bg-coffee hover:text-white cursor-pointer"
-                    }`}
+                    className="text-xs font-bold px-3 py-1 rounded transition-colors text-coffee border border-coffee hover:bg-coffee hover:text-white cursor-pointer"
                   >
                     Mudar Status
                   </button>

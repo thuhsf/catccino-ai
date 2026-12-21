@@ -19,7 +19,7 @@ _vectorstore = Chroma(
     persist_directory=os.getenv("CHROMA_PATH", "./chroma_db"),
     embedding_function=_embeddings,
 )
-_retriever = _vectorstore.as_retriever(search_kwargs={"k": 4})
+_retriever = _vectorstore.as_retriever(search_kwargs={"k": 2})
 
 
 # ==========================================

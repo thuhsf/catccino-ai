@@ -75,7 +75,7 @@ export default function Login() {
 
     localStorage.setItem("catccino:auth", JSON.stringify(sessaoAdmin));
     showToast("Acesso administrativo liberado!");
-    navigate("/admin");
+    navigate("/patinha-vip-42x9");
 
     setTimeout(() => window.location.reload(), 300);
   }
