@@ -66,7 +66,7 @@ def executar_agente(
     texto_lower = mensagem.strip().lower()
 
     # Atalho determinístico para horário de funcionamento (evita JSON vazado do llama3.2:3b)
-    if any(p in texto_lower for p in ("horário", "horario", "funciona", "abre", "fecha", "segunda")):
+    if any(p in texto_lower for p in ("horário", "horario", "funcionamento", "abre", "fecha", "segunda")):
         tool_rag = TOOLS_MAP["consultar_base_catccino"]
         try:
             resultado_rag = str(tool_rag.invoke({"consulta": "horário de funcionamento"}))
