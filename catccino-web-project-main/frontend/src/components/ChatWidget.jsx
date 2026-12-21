@@ -1,3 +1,4 @@
+import { useAuth } from "../context/AuthContext.jsx";
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { GATOS } from "../data/gatos.js";
@@ -35,6 +36,9 @@ export function ChatWidget() {
 
   const navigate = useNavigate();
 
+  const { user } = useAuth();
+  const nomeUsuario = user?.nome || user?.name || user?.username || null;
+
   const togglePassos = (index) => {
     setPassosAbertos((prev) => ({ ...prev, [index]: !prev[index] }));
   };
@@ -71,6 +75,7 @@ export function ChatWidget() {
           session_id: sessionIdRef.current,
           qtd_gatos: disponiveis.length,
           gatos: gatosIA,
+          usuario_nome: nomeUsuario,
         }),
       });
 
@@ -238,6 +243,10 @@ export function ChatWidget() {
                 (perguntaUsuario.includes("gatinho") &&
                   perguntaUsuario.includes("catccino"));
 
+              const precisaLogin =
+                msg.role === "assistant" &&
+                textoResposta.includes("estar logado na sua conta");
+
               return (
                 <div
                   key={index}
@@ -316,7 +325,8 @@ export function ChatWidget() {
                     index > 0 &&
                     !lojaFechada &&
                     perguntaSobreGatos &&
-                    !msg.acao_pendente && (
+                    !msg.acao_pendente &&
+                    !precisaLogin && (
                       <button
                         onClick={() => {
                           setIsOpen(false);
@@ -327,6 +337,19 @@ export function ChatWidget() {
                         Ver gatinhos disponíveis
                       </button>
                     )}
+
+                  {/* BOTÃO "FAZER LOGIN" */}
+                  {precisaLogin && (
+                    <button
+                      onClick={() => {
+                        setIsOpen(false);
+                        navigate("/login");
+                      }}
+                      className="mt-3 w-full flex items-center justify-center bg-coffee text-white rounded-lg py-2 text-xs font-bold hover:bg-coffee-dark transition-colors cursor-pointer"
+                    >
+                      Fazer login
+                    </button>
+                  )}
 
                   {/* BOTÃO "CONHECER O MENU" */}
                   {msg.role === "assistant" &&
