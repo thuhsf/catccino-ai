@@ -81,6 +81,14 @@ export default function FormularioAdocao() {
       localStorage.setItem("catccino_adocoes_solicitadas", JSON.stringify([...solicitados, gato.id]));
     }
 
+    // 3. Atualiza o status do gato para "Aguardando retorno da ONG"
+    const salvosGatos = localStorage.getItem("catccino_gatos");
+    const listaGatos = salvosGatos ? JSON.parse(salvosGatos) : GATOS;
+    const gatosAtualizados = listaGatos.map((g) =>
+      g.id === gato.id ? { ...g, status: "Aguardando retorno da ONG" } : g
+    );
+    localStorage.setItem("catccino_gatos", JSON.stringify(gatosAtualizados));
+
     setTimeout(() => {
       setEnviado(true);
     }, 1000);
